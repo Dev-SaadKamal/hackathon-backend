@@ -1,67 +1,59 @@
-import { Request, Response } from 'express';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { User } from '../models/user';
+const User = require("../models/user");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 
-// Signup Logic
-export const register = async (req, res) => {
+const generateToken = (id) => {
+    return jwt.sign({ id }, process.env.JWT_SECRET, {
+        expiresIn: "7d",
+    });
+};
+
+// Register
+exports.register = async (req, res) => {
     try {
-        const { name, email, password, role, subscriptionPlan } = req.body;
+        const { name, email, password, role } = req.body;
 
-        // 1. Check if user already exists
-        const existingUser = await User.findOne({ email });
-        if (existingUser) return res.status(400).json({ message: "Email already registered" });
+        const hashedPassword = await bcrypt.hash(password, 10);
 
-        // 2. Hash Password for security
-        const hashedPassword = await bcrypt.hash(password, 12);
-
-        // 3. Create and Save User [cite: 158-164]
-        const newUser = new User({
+        const user = await User.create({
             name,
             email,
             password: hashedPassword,
             role,
-            subscriptionPlan: subscriptionPlan || 'Free'
         });
 
-        await newUser.save();
-        res.status(201).json({ message: "User registered successfully!" });
+        res.status(201).json({
+            _id: user._id,
+            token: generateToken(user._id),
+        });
     } catch (error) {
-        res.status(500).json({ message: "Server error during registration" });
+        res.status(500).json({ message: error.message });
     }
 };
 
-// Login Logic [cite: 58, 82]
-export const login = async (req, res) => {
+// Login
+exports.login = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        // 1. Find User
         const user = await User.findOne({ email });
-        if (!user) return res.status(404).json({ message: "User not found" });
 
-        // 2. Verify Password
+        if (!user) {
+            return res.status(400).json({ message: "User not found" });
+        }
+
         const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
 
-        // 3. Generate JWT Token 
-        const token = jwt.sign(
-            { id: user._id, role: user.role },
-            process.env.JWT_SECRET || 'secret',
-            { expiresIn: '7d' }
-        );
+        if (!isMatch) {
+            return res.status(400).json({ message: "Invalid credentials" });
+        }
 
-        // 4. Send Response [cite: 83]
-        res.status(200).json({
-            token,
-            user: {
-                id: user._id,
-                name: user.name,
-                role: user.role,
-                plan: user.subscriptionPlan
-            }
+        res.json({
+            _id: user._id,
+            role: user.role,
+            token: generateToken(user._id),
         });
     } catch (error) {
-        res.status(500).json({ message: "Login failed" });
+        res.status(500).json({ message: error.message });
     }
 };

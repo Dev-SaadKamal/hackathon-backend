@@ -1,19 +1,17 @@
-require('dotenv').config();
-const express = require("express")
+require("dotenv").config();
+const express = require("express");
+const mongoose = require("mongoose");
 
-const App = express()
-const DBConnection = require("./config/db")
+const app = express();
+app.use(express.json());
 
-App.get('/', (req, res) => {
-    res.send("server started")
-})
+mongoose.connect(process.env.MONGO_URI)
+    .then(() => console.log("MongoDB Connected"));
 
+app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/patients", require("./routes/patientRoutes"));
+app.use("/api/appointments", require("./routes/appointmentRoutes"));
+app.use("/api/prescriptions", require("./routes/prescriptionRoutes"));
+app.use("/api/doctors", require("./routes/doctorRoutes"));
 
-DBConnection().then(
-    App.listen(5000, () => {
-        console.log("server port number is 5000")
-    })
-).catch((err) => {
-    console.log(err)
-
-})
+app.listen(5000, () => console.log("Server running on port 5000"));
